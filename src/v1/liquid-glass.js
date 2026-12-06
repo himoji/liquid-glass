@@ -85,10 +85,8 @@ void main() {
     vec2 tq = vec2(q.x, q.y - u_scroll * 0.28 * 0.0) / vp;
     tq.y = clamp(tq.y, 0.0, 1.0);
     c = texture(u_type, vec2(tq.x, tq.y)).rgb;
-    c *= 0.88 + 0.12 * sin(u_time * 0.4 + q.x * 0.004);
   }
   c *= u_dim;
-  c += (hash(gl_FragCoord.xy + u_time) - 0.5) / 255.0;
   o = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`
 
@@ -239,7 +237,6 @@ void main() {
   col *= 1.0 - 0.07 * hair;
   col += rim * u_rimK;
 
-  col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   float a = cov + sa * (1.0 - cov);
   o = vec4(clamp(col, 0.0, 1.0) * cov, a) * u_opacity;
 }`
@@ -358,7 +355,24 @@ export class LiquidGlass {
     if (this.scene === 'type') this._paintType()
   }
 
+  // harness patch: use a fixed image as the backdrop (scene 'type' samples typeTex)
+  setBackdropImage(img) {
+    this._img = img
+    this.scene = 'type'
+    this._paintType()
+  }
+
   _paintType() {
+    if (this._img) {
+      const gl = this.gl
+      gl.bindTexture(gl.TEXTURE_2D, this.typeTex)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._img)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      return
+    }
     const gl = this.gl
     const w = Math.max(2, window.innerWidth)
     const h = Math.max(2, window.innerHeight)
