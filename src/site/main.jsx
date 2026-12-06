@@ -2,7 +2,7 @@ import { StrictMode, useCallback, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LiquidGlass } from '../lib/index.js'
 import { Blob } from './Blob.jsx'
-import { Phone } from './Phone.jsx'
+import { Controls } from './Controls.jsx'
 import { Settings } from './Settings.jsx'
 import { MAX_BLOBS, START_BLOBS, makeBlob } from './blobs.js'
 import { useCopy } from './useCopy.js'
@@ -75,7 +75,7 @@ function App() {
         </LiquidGlass>
       </nav>
       <main>
-        <Phone />
+        <Controls />
         <section className="copy">
           <h1 data-glass-backdrop="text">Liquid Glass</h1>
           <p data-glass-backdrop="text">Apple’s glass as React components.</p>
