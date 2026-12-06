@@ -59,6 +59,12 @@ export class Pose {
     this.touch = false
   }
 
+  /** Hand the drag offset to the caller: the glass stays exactly where it is on screen, the offset reads 0 again. */
+  rebase() {
+    this.px.v -= this.drag.x; this.py.v -= this.drag.y
+    this.drag = { x: 0, y: 0 }
+  }
+
   /** Advance by dt seconds. w, h: the glass's untransformed size. Returns { x, y, sx, sy, press, moving }. */
   step(model, amount, w, h, dt, dragging) {
     const A = amount

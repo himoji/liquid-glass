@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>How we got Liquid Glass into the browser · Liquid Glass for React</title>
+    <meta name="description" content="We captured Apple's real Liquid Glass, fitted a WebGL version to it, and scored it against glisse, lg.oc0.dev and aave. How it was done, and where it loses." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='9' width='26' height='14' rx='7' fill='%23fff' fill-opacity='.9'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./blog.css" />
+  </head>
+  <body>
+    <nav class="bar">
+      <a href="/">← Liquid Glass for React</a>
+      <a href="https://github.com/himoji/liquid-glass" target="_blank" rel="noreferrer">GitHub</a>
+    </nav>
+    <main>
+      <article>
+        <p class="kicker">Notes · 6 December 2026</p>
+        <h1>How we got Liquid Glass into the browser</h1>
+        <p class="lede">
+          Liquid Glass is a shader, so it can be measured. We captured Apple’s real one, fitted a WebGL version to it, and scored
+          that against the other web implementations we could find. This is how it went, including where we lose.
+        </p>
+
+        <h2>The yardstick</h2>
+        <p>
+          “Looks close enough” is easy to fool yourself with, so the first thing we built was a reference.
+          <code>bench/native/GlassRef.swift</code> is a small macOS app that puts a SwiftUI <code>.glassEffect()</code> capsule
+          (280 × 120 pt) over a photo and steps it through 54 positions, 9 across and 6 down, taking a 2× screenshot at each. It
+          does that for three looks: regular dark, regular light and clear dark. The photo is
+          <a href="https://commons.wikimedia.org/wiki/File:Osaka_Dotonbori_yoru.jpg" target="_blank" rel="noreferrer">Osaka Dotonbori yoru</a>
+          by Sakai Yayoi (CC0): neon signs and their reflections, so the glass has plenty of hard edges to bend.
+        </p>
+        <p>
+          The web versions render the same scene at the same positions (<code>bench/tools/capture.mjs</code>) and ffmpeg compares
+          them (<code>bench/tools/score.py</code>). We crop the glass plus a 24 pt margin and average two numbers over the 54
+          frames: PSNR, which says how close the pixels are, and SSIM, which says how close the structure is.
+        </p>
+
+        <h2>Where the shader came from</h2>
+        <p>
+          We didn’t guess the look. Apple’s QuartzCore ships <code>glass_background_sdf_*</code> shaders, and the glass filter
+          has inputs for inner and outer refraction amount and height. A sibling project, tilesim, already had a decoded version of
+          that shader and the values Apple uses on iOS (inner refraction −60 pt over 20 pt), so we started from there.
+        </p>
+        <p>
+          The model draws the capsule as a signed distance field. Near the rim the backdrop is read through two refraction bands,
+          an inner and an outer, blended by a depth ramp. The backdrop is blurred through a mip chain first, then tinted, and a
+          one-pixel contour goes on last. Every step has knobs: thirty in total.
+        </p>
+
+        <h2>Fitting it</h2>
+        <p>
+          <code>bench/tools/fit.mjs</code> runs the shader in headless Chromium and searches those thirty parameters to shrink the
+          pixel error against the native frames. It trains on three frames of a synthetic test card (plus colour gradient plates
+          for the regular look) and leaves the rest alone. The Osaka photo is a different image altogether, so the scores below
+          are not the training score.
+        </p>
+        <p>
+          Regular dark landed on an inner refraction of −56 pt over 23 pt, close to the −60 over 20 that Apple uses on iOS. That
+          is some evidence the model has the right shape rather than just a good fit.
+        </p>
+        <p>Two additions came from looking at where the error stayed:</p>
+        <ul>
+          <li>Dark glass darkens bright colours more than dark ones, so the colour pass has a brightness-dependent curve.</li>
+          <li>The rounded ends show a shrunken view of the content beside them, so there is a pull toward the centre near the edge.</li>
+        </ul>
+        <p>
+          Then the edge. Comparing each native frame with and without the glass showed two things we would have got wrong by eye.
+          There is no drop shadow: the 40 px below the capsule are unchanged in every variant. And the edge is a single device
+          pixel just outside the shape that darkens whatever is behind it by about 13% (about 10% on clear glass). We made the
+          edge crisp at device resolution and added that hairline.
+        </p>
+
+        <h2>Making it stick</h2>
+        <p>
+          A shader is not a component. A browser can’t read its own pixels, so every element marked
+          <code>data-glass-backdrop</code> (an image, video, canvas, coloured box or text) is redrawn each frame, at its live
+          on-screen box, into one canvas. One shared WebGL2 renderer refracts that canvas for every glass on the page, and each
+          <code>LiquidGlass</code> copies its own pixels into a canvas behind its children. So the glass scrolls, lays out,
+          animates and stacks with its element, and all you write is
+          <code>&lt;LiquidGlass preset="button"&gt;Save&lt;/LiquidGlass&gt;</code>.
+        </p>
+        <p>
+          In Playwright’s WebKit (Safari’s WebGL 2 path) the output is pixel-identical to Chromium’s. The one real Safari bug
+          was in the demo: dragging selected the page text, and WebKit then tinted the whole canvas, washing out every colour.
+          It is fixed with <code>-webkit-user-select: none</code> and by keeping the canvas out of selection and pointer events.
+          We haven’t tried a real Safari window or an iPhone.
+        </p>
+
+        <h2>Against the others</h2>
+        <p>Same frames, same crop, four other renderers:</p>
+        <ul>
+          <li><b>glisse</b> is the npm package (1.0.2), used as its docs describe.</li>
+          <li>
+            <b>lg.oc0.dev</b> is the site’s own component, built locally. The site states no licence and its linked repository
+            returns 404, so none of its code is in this repo. Only its rendered output appears here.
+          </li>
+          <li>
+            <b>aave</b> publishes no code. We rebuilt it from the generator in the article’s JavaScript, and how strongly it
+            bends the image is our estimate, so read its row as our reading of aave.
+          </li>
+          <li><b>v1</b> is the first renderer in this repo, kept in <code>src/v1</code>.</li>
+        </ul>
+        <p>Mean over 54 frames, SSIM first, then PSNR against native (higher is better for both; the bar is PSNR out of 40 dB):</p>
+        <div class="scroll wide"><table>
+<thead><tr><th>Renderer</th><th>Regular · dark</th><th>Regular · light</th><th>Clear · dark</th></tr></thead>
+<tbody>
+<tr class="us"><td>Ours<small>this repo, <code>src/lib</code></small></td><td class="n">0.915 · <b>22.2</b> dB<span class="meter"><i style="width:55%"></i></span></td><td class="n"><b>0.964</b> · <b>29.2</b> dB<span class="meter"><i style="width:73%"></i></span></td><td class="n"><b>0.978</b> · <b>31.8</b> dB<span class="meter"><i style="width:79%"></i></span></td></tr>
+<tr class=""><td>v1<small>our first renderer, <code>src/v1</code></small></td><td class="n">0.899 · 19.8 dB<span class="meter"><i style="width:50%"></i></span></td><td class="n">0.852 · 16.1 dB<span class="meter"><i style="width:40%"></i></span></td><td class="n">0.608 · 16.2 dB<span class="meter"><i style="width:41%"></i></span></td></tr>
+<tr class=""><td>glisse<small>npm 1.0.2, used as its docs describe</small></td><td class="n">0.777 · 10.4 dB<span class="meter"><i style="width:26%"></i></span></td><td class="n">0.931 · 19.0 dB<span class="meter"><i style="width:47%"></i></span></td><td class="n">0.675 · 16.1 dB<span class="meter"><i style="width:40%"></i></span></td></tr>
+<tr class=""><td>lg.oc0.dev<small>the site’s own component, built locally</small></td><td class="n"><b>0.919</b> · 21.4 dB<span class="meter"><i style="width:54%"></i></span></td><td class="n">0.828 · 15.0 dB<span class="meter"><i style="width:37%"></i></span></td><td class="n">0.779 · 18.7 dB<span class="meter"><i style="width:47%"></i></span></td></tr>
+<tr class=""><td>aave<small>rebuilt from the article’s generator</small></td><td class="n">0.536 · 14.8 dB<span class="meter"><i style="width:37%"></i></span></td><td class="n">0.506 · 11.8 dB<span class="meter"><i style="width:29%"></i></span></td><td class="n">0.529 · 14.1 dB<span class="meter"><i style="width:35%"></i></span></td></tr>
+</tbody></table></div>
+        <p>How to read it:</p>
+        <ul>
+          <li>
+            Ours has the highest PSNR on all three looks and the highest SSIM on two. On regular dark, lg.oc0.dev is ahead on
+            SSIM, 0.919 to 0.915, which is a tie in practice; we are ahead on PSNR, 22.2 to 21.4 dB.
+          </li>
+          <li>
+            None of the others has a light/dark switch, so their regular-light score is their one render against native light,
+            and aave has a single look for both variants. That favours us and isn’t a fault of theirs. The dark columns are the
+            fair fight.
+          </li>
+          <li>
+            We fitted to Apple’s output and the others were fitted to their authors’ reading of the look. That is the point of
+            the exercise, but it means this scores “how close to Apple”, not “which is nicer”.
+          </li>
+          <li>
+            In an earlier round on a different backdrop (the macOS Sonoma wallpaper, 12 positions) ours also came first on every
+            look. glisse, lg.oc0.dev and aave all scored lower in WebKit than in Chromium there; we haven’t re-run WebKit on
+            this set.
+          </li>
+        </ul>
+        <p>Frame 22, glass centred at (400, 216) pt, with each render’s PSNR against native for that frame.</p>
+        <p class="kicker" style="margin-bottom:0">Regular · dark</p>
+        <div class="grid wide">
+<figure><img src="/blog/regular-dark-native.jpg" alt="Native, regular dark glass" loading="lazy" width="656" height="336"><span><b>Native</b> <i>reference</i></span></figure>
+<figure><img src="/blog/regular-dark-ours.jpg" alt="Ours, regular dark glass" loading="lazy" width="656" height="336"><span><b>Ours</b> <i>21.9 dB</i></span></figure>
+<figure><img src="/blog/regular-dark-v1.jpg" alt="v1, regular dark glass" loading="lazy" width="656" height="336"><span><b>v1</b> <i>18.6 dB</i></span></figure>
+<figure><img src="/blog/regular-dark-glisse.jpg" alt="glisse, regular dark glass" loading="lazy" width="656" height="336"><span><b>glisse</b> <i>10.4 dB</i></span></figure>
+<figure><img src="/blog/regular-dark-oc0.jpg" alt="lg.oc0.dev, regular dark glass" loading="lazy" width="656" height="336"><span><b>lg.oc0.dev</b> <i>21.2 dB</i></span></figure>
+<figure><img src="/blog/regular-dark-aave.jpg" alt="aave, regular dark glass" loading="lazy" width="656" height="336"><span><b>aave</b> <i>13.7 dB</i></span></figure>
+</div>
+        <p class="kicker" style="margin:18px 0 0">Clear · dark</p>
+        <div class="grid wide">
+<figure><img src="/blog/clear-dark-native.jpg" alt="Native, clear dark glass" loading="lazy" width="656" height="336"><span><b>Native</b> <i>reference</i></span></figure>
+<figure><img src="/blog/clear-dark-ours.jpg" alt="Ours, clear dark glass" loading="lazy" width="656" height="336"><span><b>Ours</b> <i>29.0 dB</i></span></figure>
+<figure><img src="/blog/clear-dark-v1.jpg" alt="v1, clear dark glass" loading="lazy" width="656" height="336"><span><b>v1</b> <i>15.1 dB</i></span></figure>
+<figure><img src="/blog/clear-dark-glisse.jpg" alt="glisse, clear dark glass" loading="lazy" width="656" height="336"><span><b>glisse</b> <i>15.1 dB</i></span></figure>
+<figure><img src="/blog/clear-dark-oc0.jpg" alt="lg.oc0.dev, clear dark glass" loading="lazy" width="656" height="336"><span><b>lg.oc0.dev</b> <i>17.7 dB</i></span></figure>
+<figure><img src="/blog/clear-dark-aave.jpg" alt="aave, clear dark glass" loading="lazy" width="656" height="336"><span><b>aave</b> <i>12.9 dB</i></span></figure>
+</div>
+        <figcaption>
+          Crops of Apple’s own glass (native) and each web render over the same CC0 photo. Regular dark is our weakest look: our
+          blur is heavier than native’s, which keeps less of the neon’s structure. aave renders the same for both variants.
+        </figcaption>
+
+        <h2>What’s still off</h2>
+        <ul>
+          <li>Regular dark, as above. It has the biggest gap to native (22 dB, against 29 and 32 for the other two).</li>
+          <li>Clear light has no native capture, so it reuses the clear dark fit.</li>
+          <li>We fitted against one capsule size. Other sizes and shapes use size rules taken from tilesim, not a fit of ours.</li>
+          <li>Glass only sees what is marked with <code>data-glass-backdrop</code>; ordinary text and elements are invisible to it.</li>
+          <li>Transforms must stay translate and scale. A rotated glass won’t line up.</li>
+          <li>Glass that stays fixed while the page scrolls under it is about one frame behind.</li>
+        </ul>
+
+        <h2>This update</h2>
+        <p>
+          The demo used to play a recording of the native-ui app inside a phone. It is now a live phone you can tap, and the
+          glass blobs on the page can be picked up, thrown and edited. The Settings panel shows each blob’s settings, the JSX that
+          reproduces it and the source of the component that moves it. <a href="/">Try it</a>.
+        </p>
+
+        <p class="end">
+          Everything is in <code>bench/</code>: the capture app, the fitting and the scoring. The captured frames are large and
+          aren’t committed. To reproduce the numbers, record the native frames with <code>bench/native/GlassRef.swift</code>
+          (usage is at the top of the file), render the web ones with <code>node bench/tools/capture.mjs</code> after
+          <code>bench/tools/build.sh</code>, then run <code>python3 bench/tools/score.py</code>.
+        </p>
+      </article>
+    </main>
+  </body>
+</html>

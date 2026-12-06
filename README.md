@@ -22,6 +22,7 @@ No provider is needed. A browser can't read its own pixels, so the glass refract
 | `scheme` | `auto` `dark` `light` |
 | `squish` | `apple` `glisse` `oc0` `aave` `none` (`squishAmount` 0 to 2) |
 | `interactive`, `draggable` | press response, follows the pointer |
+| `onDragStart`, `onDragEnd` | `onDragEnd({ dx, dy, vx, vy })`: drag distance and throw velocity. Providing it hands the position to you (the offset resets to 0) |
 | `params` | engine overrides, see `src/lib/glass-engine.js` |
 
 `<LiquidGlassGroup spacing={24}>` melts members that come closer than `spacing`. `<LiquidGlassProvider>` sets a page-wide scheme, backdrop or overrides.

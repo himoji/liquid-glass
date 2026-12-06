@@ -211,11 +211,15 @@ const canvasStyle = (pad) => ({
  *  scheme        dark | light (default: the provider's, else the OS setting)
  *  squish        apple | glisse | oc0 | aave | none     squishAmount: 0..2
  *  interactive   responds to press;  draggable: follows the pointer
+ *  onDragStart   () => void, a draggable glass was grabbed
+ *  onDragEnd     ({ dx, dy, vx, vy }) => void, it was let go: how far it was dragged (px) and the throw velocity (px/s).
+ *                Giving this prop hands the position to you: the drag offset is reset to 0 afterwards, so add dx, dy to
+ *                wherever you keep the glass (otherwise it stays where it was dropped).
  *  params        engine overrides for this glass: innerAmt, innerH, outerAmt, outerH, blur, chroma, white, black, sat,
  *                fill: [r, g, b, a], contour, glow, …  (see glass-engine.js PARAM_KEYS)
  */
 export const LiquidGlass = forwardRef(function LiquidGlass(
-  { as: Tag = 'div', preset, variant, scheme, squish, squishAmount = 1, interactive, draggable, params, style, children, ...rest },
+  { as: Tag = 'div', preset, variant, scheme, squish, squishAmount = 1, interactive, draggable, onDragStart, onDragEnd, params, style, children, ...rest },
   ref,
 ) {
   const d = GLASS_PRESETS[preset] || {}
@@ -225,6 +229,7 @@ export const LiquidGlass = forwardRef(function LiquidGlass(
     params: d.params ? { ...d.params, ...params } : params,
     squish: squish || d.squish || 'none', squishAmount,
     interactive: interactive ?? d.interactive ?? false, draggable: draggable ?? d.draggable ?? false,
+    onDragStart, onDragEnd,
   }
   const { el, canvas, entry } = useEntry('glass', props, group)
   useImperativeHandle(ref, () => el.current)
@@ -244,6 +249,7 @@ export const LiquidGlass = forwardRef(function LiquidGlass(
       pose.pressed = true
       pose.touch = e.pointerType === 'touch'
       start = { x: e.clientX, y: e.clientY, dx: pose.drag.x, dy: pose.drag.y }
+      if (p.draggable) p.onDragStart?.()
       lastT = e.timeStamp; lastX = e.clientX; lastY = e.clientY
     }
     const move = (e) => {
@@ -255,7 +261,14 @@ export const LiquidGlass = forwardRef(function LiquidGlass(
       pose.vel = { x: pose.vel.x * (1 - k) + ((e.clientX - lastX) / dt) * k, y: pose.vel.y * (1 - k) + ((e.clientY - lastY) / dt) * k }
       lastT = e.timeStamp; lastX = e.clientX; lastY = e.clientY
     }
-    const up = () => { start = null; pose.pressed = false; pose.pull = { x: 0, y: 0 } }
+    const up = () => {
+      const p = entry.current.props
+      if (start && p.draggable && p.onDragEnd) {
+        p.onDragEnd({ dx: pose.drag.x, dy: pose.drag.y, vx: pose.vel.x, vy: pose.vel.y })
+        pose.rebase()
+      }
+      start = null; pose.pressed = false; pose.pull = { x: 0, y: 0 }
+    }
     node.addEventListener('pointerdown', down)
     node.addEventListener('pointermove', move)
     node.addEventListener('pointerup', up)
