@@ -1,0 +1,27 @@
+{
+  "name": "liquid-glass",
+  "version": "2.0.0",
+  "description": "Apple Liquid Glass for React, fitted against native SwiftUI .glassEffect() captures.",
+  "type": "module",
+  "license": "MIT",
+  "main": "src/lib/index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.0",
+    "esbuild": "^0.28.2",
+    "glisse": "^1.0.2",
+    "playwright": "^1.65.2",
+    "radix-ui": "^1.8.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^7.0.0"
+  }
+}

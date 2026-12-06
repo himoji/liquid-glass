@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.vercel
+.DS_Store
+# benchmark captures and third-party code used only locally (see bench/README.md)
+bench/data/
+bench/vendor/
+bench/build/

@@ -1,41 +1,44 @@
-# Liquid Glass
+# Liquid Glass for React
 
-Real-time liquid glass for the web: edge refraction, chromatic dispersion, blurred bodies, directional rim light, and surfaces that melt into each other. One WebGL2 fragment shader, no dependencies, no build step.
-
-Any element with `data-glass` becomes a glass surface. Elements sharing a `data-group` merge into one blob.
-
-```html
-<canvas id="gl"></canvas>
-<div data-glass style="border-radius: 28px">Hello</div>
-
-<script type="module">
-  import { LiquidGlass } from './src/liquid-glass.js'
-
-  const glass = new LiquidGlass(document.getElementById('gl'))
-  const frame = (t) => {
-    glass.render(t / 1000, window.scrollY)
-    requestAnimationFrame(frame)
-  }
-  requestAnimationFrame(frame)
-</script>
-```
-
-## Attributes
-
-| attribute | meaning |
-| --- | --- |
-| `data-glass` | draw this element as glass (box, radius and opacity are read every frame) |
-| `data-group="id"` | fold elements with the same id into one surface |
-| `data-spacing="px"` | blend radius of the merge |
-| `data-variant="regular\|clear"` | material for this element |
-
-`glass.overrides` takes `blur`, `refract`, `zone`, `exp`, `chroma`, `tint`, `sat`, `lift`, `rim`, `light`, `shadow`.
-
-## Run
+Apple's Liquid Glass as React components, fitted against SwiftUI's `.glassEffect()` captures. One shared WebGL2 renderer draws every glass from its live on-screen box, so each glass scrolls, lays out and animates with its element. Chromium and WebKit render the same pixels.
 
 ```bash
-python3 -m http.server 8000
+npx degit himoji/liquid-glass/src/lib liquid-glass
 ```
+
+```jsx
+import { LiquidGlass } from './liquid-glass'
+
+<img src="hero.jpg" data-glass-backdrop />
+<LiquidGlass preset="button">Save</LiquidGlass>
+```
+
+No provider is needed. A browser can't read its own pixels, so the glass refracts what you mark with `data-glass-backdrop` (an image, video, canvas, coloured box, or `="text"` for text).
+
+| prop | values |
+| --- | --- |
+| `preset` | `button` `pill` `toolbar` `circle` `card` `sheet` `thumb` `lens` |
+| `variant` | `regular` `clear` |
+| `scheme` | `auto` `dark` `light` |
+| `squish` | `apple` `glisse` `oc0` `aave` `none` (`squishAmount` 0 to 2) |
+| `interactive`, `draggable` | press response, follows the pointer |
+| `params` | engine overrides, see `src/lib/glass-engine.js` |
+
+`<LiquidGlassGroup spacing={24}>` melts members that come closer than `spacing`. `<LiquidGlassProvider>` sets a page-wide scheme, backdrop or overrides.
+
+## Develop
+
+```bash
+npm install
+npm run dev     # the demo site
+npm run build   # dist/, deployed to Vercel
+```
+
+`bench/` holds the tools that fit the shader against native captures and score it (ffmpeg SSIM and PSNR). `src/v1/` is the original renderer.
+
+## Credits
+
+Background photo: [Osaka Dotonbori yoru](https://commons.wikimedia.org/wiki/File:Osaka_Dotonbori_yoru.jpg) by Sakai Yayoi, CC0.
 
 ## License
 
