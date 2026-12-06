@@ -76,8 +76,8 @@
         <h2>Making it stick</h2>
         <p>
           A shader is not a component. A browser can’t read its own pixels, so every element marked
-          <code>data-glass-backdrop</code> (an image, video, canvas, coloured box or text) is redrawn each frame, at its live
-          on-screen box, into one canvas. One shared WebGL2 renderer refracts that canvas for every glass on the page, and each
+          <code>data-glass-backdrop</code> (an image, video, canvas, coloured box or text) is drawn, on the GPU, at its live
+          on-screen box into one texture. One shared WebGL2 renderer refracts that texture for every glass on the page, and each
           <code>LiquidGlass</code> copies its own pixels into a canvas behind its children. So the glass scrolls, lays out,
           animates and stacks with its element, and all you write is
           <code>&lt;LiquidGlass preset="button"&gt;Save&lt;/LiquidGlass&gt;</code>.
@@ -86,7 +86,9 @@
           In Playwright’s WebKit (Safari’s WebGL 2 path) the output is pixel-identical to Chromium’s. The one real Safari bug
           was in the demo: dragging selected the page text, and WebKit then tinted the whole canvas, washing out every colour.
           It is fixed with <code>-webkit-user-select: none</code> and by keeping the canvas out of selection and pointer events.
-          We haven’t tried a real Safari window or an iPhone.
+          Early on the backdrop went through a 2D canvas, and in WebKit uploading that canvas to a texture cost about 20 ms a
+          frame whenever a control moved. Drawing the sources straight into the texture removed that. We haven’t tried a real
+          Safari window or an iPhone.
         </p>
 
         <h2>Against the others</h2>

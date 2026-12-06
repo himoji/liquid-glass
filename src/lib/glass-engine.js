@@ -212,9 +212,9 @@ function compile(gl, type, src) {
   return s
 }
 
-function program(gl, frag) {
+export function program(gl, frag, vert = VERT) {
   const p = gl.createProgram()
-  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, VERT))
+  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vert))
   gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, frag))
   gl.bindAttribLocation(p, 0, 'a')
   gl.linkProgram(p)
@@ -293,6 +293,8 @@ export class GlassRenderer {
     this.sourceDirty = true
   }
   markDirty() { this.sourceDirty = true }
+  /** Something that draws the backdrop on the GPU: paint(fbo, w, h), called after markDirty(). Replaces setBackdrop(). */
+  setPainter(painter) { this.painter = painter; this.sourceDirty = true }
 
   params(variant, scheme, minor = 160, extra) {
     const v = PRESETS[variant] ? variant : 'regular'
@@ -366,28 +368,36 @@ export class GlassRenderer {
   _backdrop() {
     const gl = this.gl
     const { w, h } = this
-    const fresh = this.source && (this.sourceDirty || this.live)
+    const fresh = this.painter ? this.sourceDirty : this.source && (this.sourceDirty || this.live)
     if (!fresh && this.mipsReady) return
     this.mipsReady = true
-    if (fresh) {
-      gl.bindTexture(gl.TEXTURE_2D, this.srcTex)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.source)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    if (this.painter) {
+      this.painter.paint(this.levels[0].fbo, w, h)
       this.sourceDirty = false
+      gl.bindVertexArray(this.vao)
+    } else {
+      if (fresh) {
+        gl.bindTexture(gl.TEXTURE_2D, this.srcTex)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.source)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+        this.sourceDirty = false
+      }
+      const pi = this.progImage
+      gl.useProgram(pi.p)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.levels[0].fbo)
+      gl.viewport(0, 0, w, h)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, this.srcTex)
+      gl.uniform1i(pi.u.u_src, 0)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
-    let pr = this.progImage
-    gl.useProgram(pr.p)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.levels[0].fbo)
-    gl.viewport(0, 0, w, h)
+    gl.disable(gl.BLEND)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.srcTex)
-    gl.uniform1i(pr.u.u_src, 0)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
     // mip chain, each level a 2x downsample + gaussian of the previous one
-    pr = this.progDown
+    const pr = this.progDown
     gl.useProgram(pr.p)
     gl.uniform1i(pr.u.u_src, 0)
     for (let i = 1; i < LEVELS; i++) {

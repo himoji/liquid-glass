@@ -44,14 +44,14 @@ class Manager {
     this.glCanvas = document.createElement('canvas')
     this.renderer = new GlassRenderer(this.glCanvas, { transparent: true })
     this.ok = this.renderer.ok
-    this.comp = new BackdropCompositor()
+    this.comp = this.ok ? new BackdropCompositor(this.renderer) : null
     this.entries = new Set()
     this.config = { scheme: 'auto', backdrop: null, overrides: {} }
     this.raf = 0
     this.last = 0
     this.sig = ''
     this.mq = matchMedia('(prefers-color-scheme: dark)')
-    if (this.ok) this.renderer.setBackdrop(this.comp.canvas, false)
+    if (this.ok) this.renderer.setPainter(this.comp)
   }
   add(e) {
     this.entries.add(e)
@@ -109,6 +109,7 @@ class Manager {
       const p = e.props
       let op = 1
       for (let n = e.el, i = 0; n && n !== document.body && i < 8; n = n.parentElement, i++) op *= parseFloat(getComputedStyle(n).opacity)
+      if (op < 0.01) continue // invisible (a lens thumb at rest): not worth a shader pass or a copy
       const press = Math.max(...members.map((m) => m.out?.press || 0))
       const sch = p.scheme || scheme
       groups.push({
